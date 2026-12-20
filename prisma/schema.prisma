@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+}
+
+model Shop {
+  id            String      @id @default(uuid())
+  domain        String      @unique
+  shopifyShopId String?
+  installedAt   DateTime    @default(now())
+  syncEnabled   Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  skuGroups     SkuGroup[]
+  syncEvents    SyncEvent[]
+}
+
+model SkuGroup {
+  id         String           @id @default(uuid())
+  shopId     String
+  sku        String
+  enabled    Boolean          @default(false)
+  status     String           @default("MISMATCH") // SYNCED, MISMATCH, DISABLED, ERROR
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  shop       Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  members    SkuGroupMember[]
+  syncEvents SyncEvent[]
+
+  @@unique([shopId, sku])
+  @@index([shopId, status])
+}
+
+model SkuGroupMember {
+  id              String   @id @default(uuid())
+  skuGroupId      String
+  productId       String
+  productTitle    String
+  variantId       String
+  variantTitle    String
+  inventoryItemId String   @unique
+  tracked         Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  skuGroup        SkuGroup @relation(fields: [skuGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([skuGroupId, variantId])
+  @@index([skuGroupId])
+}
+
+model SyncEvent {
+  id                    String   @id @default(uuid())
+  shopId                String
+  skuGroupId            String
+  locationId            String
+  sourceInventoryItemId String
+  targetInventoryItemId String
+  oldQuantity           Int?
+  newQuantity           Int
+  status                String   // PENDING, SUCCESS, SKIPPED, FAILED
+  idempotencyKey        String   @unique
+  errorMessage          String?
+  createdAt             DateTime @default(now())
+  shop                  Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  skuGroup              SkuGroup @relation(fields: [skuGroupId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
+  @@index([skuGroupId, locationId])
+}
